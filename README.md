@@ -180,8 +180,8 @@ int main() {
     int n = 0;
     double x;
     double s_current = 0.0;
-    double q0 = 100.0;
-    double smax = 50.0;
+    double q0 = 350.0;
+    double smax = 1500.0;
     int alarm = 0;
     int i;
     double mean = 0.0, median = 0.0, var = 0.0, std = 0.0;
