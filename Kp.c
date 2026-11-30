@@ -1,110 +1,141 @@
-﻿#define _CRT_SECURE_NO_WARNINGS
-#include <stdio.h>
+﻿#include <stdio.h>
 #include <locale.h>
 #include <math.h>
 
-double get_q(double x)
-{
-    if (x < 100) return 2.0 * x + 10;
-    if (x < 200) return 1.5 * x + 60;
-    return 0.8 * x + 200;
-}
+int read_x(double *x);
+double get_q(double x);
+int check_control(double q, double *s_current, double q0, double smax);
+void compute_stats(const double *q, int n, double *mean, double *median, double *var, double *std, double *min_q, double *max_q);
+void print_stats(double mean, double median, double var, double std, double min_q, double max_q);
 
-int main()
-{
-    setlocale(LC_ALL, "RUS");
-
-    double x;
-    double q0 = 350.0;    
-    double smax = 1500.0; 
-
-    double Q[1000];       
-    int n = 0;            
-
-    double s_current = 0; 
-    int alarm_found = 0;  
-
-    printf("Введите показания датчика X (любой символ для выхода):\n");
-
-    while (scanf("%lf", &x) == 1)
-    {
-        Q[n] = get_q(x); 
-        s_current += fabs(Q[n] - q0); 
-
-        printf("X=%.1f -> Q=%.1f ", x, Q[n]);
-
-        if (s_current > smax && alarm_found == 0)
-        {
-            alarm_found = 1;
-            printf("[ТРЕВОГА!] Первое превышение Smax!\n");
-            printf("  -> Значение Q в этот момент: %.2f\n", Q[n]);
-            printf("  -> Накопленное отклонение: %.2f\n", s_current);
-            printf("  -> Обработано измерений: %d\n", n + 1);
-        }
-        else
-        {
-            printf("[S=%.1f, норма]\n", s_current);
-        }
-
-        n++; 
-    }
-
-    if (n == 0)
-    {
-        printf("Нет данных для обработки.\n");
+int read_x(double *x) {
+    printf("Введите показания датчика X: ");
+    if (scanf("%lf", x) != 1) {
         return 0;
     }
-
-    double sum = 0;
-    double min_q = Q[0], max_q = Q[0];
-
-    for (int i = 0; i < n; i++)
-    {
-        sum += Q[i];
-        if (Q[i] < min_q) min_q = Q[i];
-        if (Q[i] > max_q) max_q = Q[i];
+    if (*x < 0) {
+        printf("Внимание: X < 0.\n");
     }
-    double mean = sum / n;
+    return 1;
+}
 
-    double var = 0;
-    for (int i = 0; i < n; i++)
-    {
-        var += (Q[i] - mean) * (Q[i] - mean);
+double get_q(double x) {
+    if (x < 100.0) {
+        return 2.0 * x + 10.0;
+    } else if (x < 200.0) {
+        return 1.5 * x + 60.0;
+    } else {
+        return 0.8 * x + 200.0;
     }
-    var = (n > 1) ? var / (n - 1) : 0; 
-    double std = sqrt(var);
+}
 
-    for (int i = 0; i < n - 1; i++)
-    {
-        for (int j = 0; j < n - 1 - i; j++)
-        {
-            if (Q[j] > Q[j + 1])
-            {
-                double temp = Q[j];
-                Q[j] = Q[j + 1];
-                Q[j + 1] = temp;
+int check_control(double q, double *s_current, double q0, double smax) {
+    *s_current += fabs(q - q0);
+    if (*s_current > smax) {
+        return 1;
+    }
+    return 0;
+}
+
+void compute_stats(const double *q, int n, double *mean, double *median, double *var, double *std, double *min_q, double *max_q) {
+    int i, j;
+    double sum = 0.0;
+    double temp;
+    double sorted[1000];
+
+    for (i = 0; i < n; i++) {
+        sorted[i] = q[i];
+        sum += q[i];
+    }
+
+    *mean = sum / n;
+
+    for (i = 0; i < n - 1; i++) {
+        for (j = 0; j < n - i - 1; j++) {
+            if (sorted[j] > sorted[j + 1]) {
+                temp = sorted[j];
+                sorted[j] = sorted[j + 1];
+                sorted[j + 1] = temp;
             }
         }
     }
-
-    double med;
-    if (n % 2 != 0)
-    {
-        med = Q[n / 2]; 
-    }
-    else
-    {
-        med = (Q[n / 2 - 1] + Q[n / 2]) / 2.0; 
+    if (n % 2 == 0) {
+        *median = (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0;
+    } else {
+        *median = sorted[n / 2];
     }
 
+    *min_q = sorted[0];
+    *max_q = sorted[n - 1];
+
+    *var = 0.0;
+    for (i = 0; i < n; i++) {
+        *var += (q[i] - *mean) * (q[i] - *mean);
+    }
+    *var /= n;
+    *std = sqrt(*var);
+}
+
+void print_stats(double mean, double median, double var, double std, double min_q, double max_q) {
     printf("\n--- Статистика ---\n");
-    printf("Среднее:             %.2f\n", mean);
-    printf("Медиана:             %.2f\n", med);
-    printf("Дисперсия:           %.2f\n", var);
-    printf("Станд. отклонение:   %.2f\n", std);
-    printf("Минимум:             %.2f\n", min_q);
-    printf("Максимум:            %.2f\n", max_q);
-    printf("Диапазон [mean-std, mean+std]: [%.2f, %.2f]\n", mean - std, mean + std);
+    printf("Среднее: %.4f\n", mean);
+    printf("Медиана: %.4f\n", median);
+    printf("Дисперсия: %.4f\n", var);
+    printf("СКО: %.4f\n", std);
+    printf("Минимум: %.4f\n", min_q);
+    printf("Максимум: %.4f\n", max_q);
+}
+
+int main() {
+    setlocale(LC_ALL, "");
+
+    double Q[1000];
+    int n = 0;
+    double x;
+    double s_current = 0.0;
+    double q0 = 100.0;
+    double smax = 50.0;
+    int alarm = 0;
+    int i;
+    double mean = 0.0, median = 0.0, var = 0.0, std = 0.0;
+    double min_q = 0.0, max_q = 0.0;
+
+    printf("Программа моделирует цифровой двойник энергоустановки.\n");
+    printf("Вводите показания датчика X, для выхода — любой нечисловой символ.\n\n");
+
+    while (1) {
+        if (!read_x(&x)) {
+            break;
+        }
+        if (n >= 1000) {
+            printf("Достигнут лимит измерений.\n");
+            break;
+        }
+
+        Q[n] = get_q(x);
+        printf("Q = %.4f\n", Q[n]);
+
+        if (check_control(Q[n], &s_current, q0, smax)) {
+            printf("Тревога: накопленное отклонение превысило %.2f\n", smax);
+            alarm = 1;
+        }
+
+        n++;
+    }
+
+    if (n == 0) {
+        printf("Нет данных.\n");
+        return 0;
+    }
+
+    compute_stats(Q, n, &mean, &median, &var, &std, &min_q, &max_q);
+    print_stats(mean, median, var, std, min_q, max_q);
+
+    if (alarm) {
+        printf("\nСостояние: ТРЕВОГА\n");
+    } else {
+        printf("\nСостояние: НОРМА\n");
+    }
 
     return 0;
 }
