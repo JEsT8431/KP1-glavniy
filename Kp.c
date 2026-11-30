@@ -3,26 +3,45 @@
 #include <math.h>
 #include <stdlib.h>
 
-int read_x(double *x);
+
+int input_settings(double *q0, double *smax);
+int read_x(FILE *file, double *x);
 double get_q(double x);
 int check_control(double q, double *s_current, double q0, double smax);
 void compute_stats(const double *q, int n, double *mean, double *median, double *var, double *std, double *min_q, double *max_q);
 void print_stats(double mean, double median, double var, double std, double min_q, double max_q);
 
-int read_x(double *x) {
+
+int input_settings(double *q0, double *smax) {
     char buf[256];
-    printf("Введите показания датчика X (или любой нечисловой символ для выхода): ");
-    if (fgets(buf, sizeof(buf), stdin) == NULL) {
+    printf("--- Настройка параметров контроля ---\n");
+    
+    printf("Введите целевое значение Q0 (например, 350): ");
+    if (fgets(buf, sizeof(buf), stdin) == NULL || sscanf(buf, "%lf", q0) != 1) {
+        return 0; 
+    }
+    
+    printf("Введите максимальное допустимое отклонение Smax (например, 1500): ");
+    if (fgets(buf, sizeof(buf), stdin) == NULL || sscanf(buf, "%lf", smax) != 1) {
         return 0;
     }
-    if (sscanf(buf, "%lf", x) != 1) {
+    
+    if (*smax <= 0) {
+        printf("Ошибка: Smax должен быть больше нуля.\n");
         return 0;
     }
-    if (*x < 0) {
-        printf("Внимание: X < 0 физически не имеет смысла.\n");
+    
+    return 1;
+}
+
+
+int read_x(FILE *file, double *x) {
+    if (fscanf(file, "%lf", x) != 1) {
+        return 0; 
     }
     return 1;
 }
+
 
 double get_q(double x) {
     if (x < 100.0) {
@@ -34,6 +53,7 @@ double get_q(double x) {
     }
 }
 
+
 int check_control(double q, double *s_current, double q0, double smax) {
     *s_current += fabs(q - q0);
     if (*s_current > smax) {
@@ -41,6 +61,7 @@ int check_control(double q, double *s_current, double q0, double smax) {
     }
     return 0;
 }
+
 
 void compute_stats(const double *q, int n, double *mean, double *median, double *var, double *std, double *min_q, double *max_q) {
     int i, j;
@@ -81,6 +102,7 @@ void compute_stats(const double *q, int n, double *mean, double *median, double 
     *std = sqrt(*var);
 }
 
+
 void print_stats(double mean, double median, double var, double std, double min_q, double max_q) {
     printf("\n--- Статистика ---\n");
     printf("Среднее: %.4f\n", mean);
@@ -94,6 +116,7 @@ void print_stats(double mean, double median, double var, double std, double min_
 int main() {
     setlocale(LC_ALL, "");
 
+    FILE *in_file, *log_file;
     double Q[1000];
     int n = 0;
     double x;
@@ -105,42 +128,79 @@ int main() {
     double mean = 0.0, median = 0.0, var = 0.0, std = 0.0;
     double min_q = 0.0, max_q = 0.0;
 
-    printf("Программа моделирует цифровой двойник энергоустановки.\n");
-    printf("Вводите показания датчика X, для выхода — любой нечисловой символ.\n\n");
+    printf("=== ЦИФРОВОЙ ДВОЙНИК ЭНЕРГОУСТАНОВКИ ===\n\n");
 
-    while (1) {
-        if (!read_x(&x)) {
-            break;
-        }
+    
+    if (!input_settings(&q0, &smax)) {
+        printf("Ошибка ввода настроек. Завершение.\n");
+        return 1;
+    }
+
+    
+    in_file = fopen("input.txt", "r");
+    if (in_file == NULL) {
+        printf("Ошибка: не удалось открыть файл input.txt\n");
+        return 1;
+    }
+
+    
+    log_file = fopen("log.txt", "w");
+    if (log_file == NULL) {
+        printf("Ошибка: не удалось создать файл log.txt\n");
+        fclose(in_file);
+        return 1;
+    }
+
+    printf("\n--- Начало обработки данных ---\n");
+    fprintf(log_file, "--- Лог обработки ---\n");
+
+   
+    while (read_x(in_file, &x)) {
         if (n >= 1000) {
-            printf("Достигнут лимит измерений.\n");
+            printf("Достигнут лимит измерений (1000).\n");
+            fprintf(log_file, "Достигнут лимит измерений.\n");
             break;
         }
 
         Q[n] = get_q(x);
-        printf("Q = %.4f\n", Q[n]);
+        
+        
+        printf("X = %7.2f -> Q = %7.4f\n", x, Q[n]);
+        fprintf(log_file, "X = %7.2f -> Q = %7.4f\n", x, Q[n]);
 
+        
         if (check_control(Q[n], &s_current, q0, smax)) {
-            printf("Тревога: накопленное отклонение превысило %.2f\n", smax);
+            printf("!!! ТРЕВОГА: накопленное отклонение %.2f > %.2f !!!\n", s_current, smax);
+            fprintf(log_file, "!!! ТРЕВОГА: накопленное отклонение %.2f > %.2f !!!\n", s_current, smax);
             alarm = 1;
         }
 
         n++;
     }
 
+    fclose(in_file);
+
     if (n == 0) {
-        printf("Нет данных для обработки.\n");
+        printf("Файл пуст или данные некорректны.\n");
+        fclose(log_file);
         return 0;
     }
 
+   
     compute_stats(Q, n, &mean, &median, &var, &std, &min_q, &max_q);
     print_stats(mean, median, var, std, min_q, max_q);
 
+    
     if (alarm) {
         printf("\nСостояние: ТРЕВОГА\n");
+        fprintf(log_file, "\nСостояние: ТРЕВОГА\n");
     } else {
         printf("\nСостояние: НОРМА\n");
+        fprintf(log_file, "\nСостояние: НОРМА\n");
     }
+
+    fclose(log_file);
+    printf("\nРезультаты сохранены в файл log.txt\n");
 
     return 0;
 }
