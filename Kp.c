@@ -1,6 +1,7 @@
 ﻿#include <stdio.h>
 #include <locale.h>
 #include <math.h>
+#include <stdlib.h>
 
 int read_x(double *x);
 double get_q(double x);
@@ -9,12 +10,16 @@ void compute_stats(const double *q, int n, double *mean, double *median, double 
 void print_stats(double mean, double median, double var, double std, double min_q, double max_q);
 
 int read_x(double *x) {
-    printf("Введите показания датчика X: ");
-    if (scanf("%lf", x) != 1) {
+    char buf[256];
+    printf("Введите показания датчика X (или любой нечисловой символ для выхода): ");
+    if (fgets(buf, sizeof(buf), stdin) == NULL) {
+        return 0;
+    }
+    if (sscanf(buf, "%lf", x) != 1) {
         return 0;
     }
     if (*x < 0) {
-        printf("Внимание: X < 0.\n");
+        printf("Внимание: X < 0 физически не имеет смысла.\n");
     }
     return 1;
 }
@@ -124,7 +129,7 @@ int main() {
     }
 
     if (n == 0) {
-        printf("Нет данных.\n");
+        printf("Нет данных для обработки.\n");
         return 0;
     }
 
