@@ -3,37 +3,81 @@
 
 #include <stdio.h>
 
+/**
+ * Состояния технологического процесса
+ */
 typedef enum {
-    STATE_NORMAL,
-    STATE_ALARM
+    STATE_NORMAL,   /**< Процесс в норме */
+    STATE_ALARM     /**< Зафиксирована тревога */
 } State;
 
+/**
+ * Структура для хранения статистических показателей
+ */
 typedef struct {
-    double mean;
-    double median;
-    double variance;
-    double stddev;
-    double min_q;
-    double max_q;
-    int count;
+    double mean;        /**< Среднее значение Q */
+    double median;      /**< Медиана */
+    double variance;    /**< Дисперсия */
+    double stddev;      /**< Среднеквадратическое отклонение */
+    double min_q;       /**< Минимальное значение Q */
+    double max_q;       /**< Максимальное значение Q */
+    int count;          /**< Количество обработанных измерений */
 } Stats;
 
-
+/**
+ * Расчёт индикатора состояния процесса Q по кусочно-заданной функции.
+ *
+ * @param x Показание датчика мощности
+ * @return Значение индикатора Q
+ */
 double get_q(double x);
 
-
+/**
+ * Выполняет контроль накопленного отклонения (тип C).
+ * Обновляет текущее накопленное отклонение и возвращает состояние процесса.
+ *
+ * @param q             Текущее значение индикатора Q
+ * @param s_current     Указатель на текущее накопленное отклонение
+ * @param q0            Целевое значение Q0
+ * @param smax          Максимально допустимое отклонение
+ * @param alarm_already Флаг, была ли уже зафиксирована тревога
+ * @return Текущее состояние процесса (STATE_NORMAL или STATE_ALARM)
+ */
 State check_control(double q, double* s_current, double q0, double smax, int* alarm_already);
 
-
+/**
+ * Потоковое обновление основных статистических показателей
+ * (среднее, дисперсия, минимум, максимум).
+ *
+ * @param s Указатель на структуру статистики
+ * @param q Новое значение Q
+ */
 void update_stats_streaming(Stats* s, double q);
 
-
+/**
+ * Финальный расчёт статистики: медиана, нормализация дисперсии и СКО.
+ * Требует массив всех значений Q.
+ *
+ * @param s         Указатель на структуру статистики
+ * @param q_values  Массив значений Q
+ * @param n         Количество элементов в массиве
+ */
 void finalize_stats(Stats* s, const double* q_values, int n);
 
-
+/**
+ * Выводит статистические показатели на экран.
+ *
+ * @param s Указатель на структуру статистики
+ */
 void print_stats(const Stats* s);
 
-
+/**
+ * Диалог настройки параметров контроля (Q0 и Smax).
+ *
+ * @param q0   Указатель на переменную целевого значения
+ * @param smax Указатель на переменную максимального отклонения
+ * @return 1 при успешном вводе, 0 при ошибке
+ */
 int input_settings(double* q0, double* smax);
 
 #endif
