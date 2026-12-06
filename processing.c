@@ -3,6 +3,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+/**
+ * Расчёт индикатора состояния процесса Q по кусочно-заданной функции.
+ */
 double get_q(double x) {
     if (x < 100.0) {
         return 2.0 * x + 10.0;
@@ -15,17 +18,19 @@ double get_q(double x) {
     }
 }
 
-
+/**
+ * Контроль типа C: накопленное отклонение.
+ * После первой тревоги состояние остаётся ALARM.
+ */
 State check_control(double q, double* s_current, double q0, double smax, int* alarm_already)
 {
     *s_current += fabs(q - q0);
 
     if (*s_current > smax) {
-        *alarm_already = 1;          
+        *alarm_already = 1;
         return STATE_ALARM;
     }
 
-   
     if (*alarm_already) {
         return STATE_ALARM;
     }
@@ -33,14 +38,17 @@ State check_control(double q, double* s_current, double q0, double smax, int* al
     return STATE_NORMAL;
 }
 
-
+/**
+ * Потоковое обновление статистик (алгоритм Велфорда для среднего и дисперсии).
+ */
 void update_stats_streaming(Stats* s, double q) {
     s->count++;
 
     double delta = q - s->mean;
     s->mean += delta / s->count;
     double delta2 = q - s->mean;
-    s->variance += delta * delta2;   
+    s->variance += delta * delta2;
+
     if (s->count == 1) {
         s->min_q = s->max_q = q;
     }
@@ -50,21 +58,23 @@ void update_stats_streaming(Stats* s, double q) {
     }
 }
 
-
+/**
+ * Финальный расчёт: медиана + окончательная дисперсия и СКО.
+ */
 void finalize_stats(Stats* s, const double* q_values, int n) {
     if (n == 0) return;
 
     s->variance /= n;
     s->stddev = sqrt(s->variance);
 
-
     double* sorted = (double*)malloc(n * sizeof(double));
     if (!sorted) {
-        s->median = s->mean;   
+        s->median = s->mean;
         return;
     }
     memcpy(sorted, q_values, n * sizeof(double));
 
+    /* Сортировка пузырьком */
     for (int i = 0; i < n - 1; i++) {
         for (int j = 0; j < n - i - 1; j++) {
             if (sorted[j] > sorted[j + 1]) {
@@ -85,7 +95,9 @@ void finalize_stats(Stats* s, const double* q_values, int n) {
     free(sorted);
 }
 
-
+/**
+ * Красивый вывод статистики.
+ */
 void print_stats(const Stats* s) {
     printf("\n========== СТАТИСТИКА ==========\n");
     printf("Количество измерений : %d\n", s->count);
@@ -98,7 +110,9 @@ void print_stats(const Stats* s) {
     printf("================================\n");
 }
 
-
+/**
+ * Диалог настройки параметров Q0 и Smax.
+ */
 int input_settings(double* q0, double* smax) {
     char buf[256];
 
