@@ -1,74 +1,108 @@
-﻿#include <stdio.h>
+﻿#ifndef _CRT_SECURE_NO_WARNINGS
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+#include <stdio.h>
 #include <stdlib.h>
 #include <locale.h>
 #include <string.h>
 #include "processing.h"
 
-#define MAX_MEASUREMENTS 1000
+#define TMP_NAME "q_values.tmp"   /* временный файл для расчёта медианы */
 
 /**
- * Главная функция программы.
- * Организует меню, чтение данных, вызов функций обработки и вывод результатов.
+ * Разбор аргументов командной строки.
+ * Формат: program [имя_файла | -] [-q0 N] [-smax N] [-limit N] [-log имя] [-brief]
+ * "-" означает чтение данных из stdin (тогда меню не показывается,
+ * а настройки задаются только аргументами).
+ *
+ * @return 1 при успехе, 0 при ошибке в аргументах
  */
+static int parse_args(int argc, char* argv[], Settings* cfg, char* filename, int* use_stdin) {
+    int i;
+    char* opt;
+    char* val;
+    char* end;
+    double d;
 
-int main(int argc, char* argv[]) {
-    setlocale(LC_ALL, "");
+    for (i = 1; i < argc; i++) {
+        opt = argv[i];
 
-    double q0 = 350.0;
-    double smax = 1500.0;
-    double s_current = 0.0;
-    int alarm_already = 0;
-    State current_state = STATE_NORMAL;
+        if (strcmp(opt, "-") == 0) {
+            *use_stdin = 1;
+        }
+        else if (strcmp(opt, "-brief") == 0) {
+            cfg->brief = 1;
+        }
+        else if (strcmp(opt, "-q0") == 0 || strcmp(opt, "-smax") == 0 ||
+                 strcmp(opt, "-limit") == 0 || strcmp(opt, "-log") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "Ошибка: у параметра %s нет значения\n", opt);
+                return 0;
+            }
+            val = argv[++i];
 
-    double Q[MAX_MEASUREMENTS];
-    int n = 0;
-    Stats stats = { 0 };
+            if (strcmp(opt, "-log") == 0) {
+                strncpy(cfg->log_name, val, NAME_LEN - 1);
+                cfg->log_name[NAME_LEN - 1] = '\0';
+                continue;
+            }
 
-    FILE* in = NULL;
-    FILE* logf = NULL;
-    int use_stdin = 0;
-
-    printf("=== ЦИФРОВОЙ ДВОЙНИК ЭНЕРГЕТИЧЕСКОЙ УСТАНОВКИ ===\n");
-    printf("Вариант A30\n\n");
-
-   
-    printf("Выберите источник данных:\n");
-    printf("  1 - файл input.txt\n");
-    printf("  2 - указать имя файла\n");
-    printf("  3 - стандартный ввод (stdin)\n");
-    printf("Ваш выбор [1]: ");
-
-    char choice_buf[32];
-    int choice = 1;
-    if (fgets(choice_buf, sizeof(choice_buf), stdin)) {
-        sscanf(choice_buf, "%d", &choice);
-    }
-
-    char filename[256] = "input.txt";
-
-    if (choice == 2) {
-        printf("Введите имя файла: ");
-        if (fgets(filename, sizeof(filename), stdin)) {
-            filename[strcspn(filename, "\n")] = 0;
+            d = strtod(val, &end);
+            if (*val == '\0' || *end != '\0') {
+                fprintf(stderr, "Ошибка: \"%s\" не число (параметр %s)\n", val, opt);
+                return 0;
+            }
+            if (strcmp(opt, "-q0") == 0) {
+                cfg->q0 = d;
+            }
+            else if (strcmp(opt, "-smax") == 0) {
+                if (d <= 0.0) {
+                    fprintf(stderr, "Ошибка: Smax должен быть > 0\n");
+                    return 0;
+                }
+                cfg->smax = d;
+            }
+            else {
+                if (d < 1.0) {
+                    fprintf(stderr, "Ошибка: лимит должен быть >= 1\n");
+                    return 0;
+                }
+                cfg->limit = (int)d;
+            }
+        }
+        else if (opt[0] == '-') {
+            fprintf(stderr, "Ошибка: неизвестный параметр %s\n", opt);
+            return 0;
+        }
+        else {
+            strncpy(filename, opt, NAME_LEN - 1);
+            filename[NAME_LEN - 1] = '\0';
         }
     }
-    else if (choice == 3 || (argc > 1 && strcmp(argv[1], "-") == 0)) {
-        use_stdin = 1;
-    }
-    else if (argc > 1) {
-        strncpy(filename, argv[1], sizeof(filename) - 1);
-    }
+    return 1;
+}
 
-  
-    if (!input_settings(&q0, &smax)) {
-        fprintf(stderr, "Ошибка ввода настроек. Завершение.\n");
-        return 1;
-    }
+/**
+ * Один полный запуск обработки: открытие источника, лог, обработка, итоги.
+ *
+ * @return 0 при успехе, 1 при ошибке
+ */
+static int run_session(const char* filename, int use_stdin, const Settings* cfg) {
+    FILE* in;
+    FILE* logf;
+    FILE* tmp;
+    Stats st;
+    RunResult res;
+    double median;
+    int ret;
 
-  
+    ret = 0;
+    in = NULL;
+    memset(&st, 0, sizeof(st));
+
     if (use_stdin) {
         in = stdin;
-        printf("\nЧтение данных из stdin (вводите числа, Ctrl+D / Ctrl+Z для завершения)...\n");
+        printf("\nЧтение данных из stdin (Ctrl+D / Ctrl+Z для завершения)...\n");
     }
     else {
         in = fopen(filename, "r");
@@ -79,92 +113,184 @@ int main(int argc, char* argv[]) {
         printf("\nЧтение данных из файла \"%s\"...\n", filename);
     }
 
- 
-    logf = fopen("log.txt", "w");
+    tmp = fopen(TMP_NAME, "w+b");
+    if (!tmp) {
+        fprintf(stderr, "Ошибка: не удалось создать временный файл %s\n", TMP_NAME);
+        if (!use_stdin) fclose(in);
+        return 1;
+    }
+
+    logf = fopen(cfg->log_name, "w");
     if (!logf) {
-        fprintf(stderr, "Предупреждение: не удалось создать log.txt\n");
+        fprintf(stderr, "Предупреждение: не удалось создать %s\n", cfg->log_name);
     }
     else {
         fprintf(logf, "--- Лог обработки цифрового двойника ---\n");
-        fprintf(logf, "Q0 = %.2f, Smax = %.2f\n\n", q0, smax);
+        fprintf(logf, "Q0 = %.2f, Smax = %.2f\n\n", cfg->q0, cfg->smax);
     }
 
-    printf("\n--- Начало обработки ---\n");
-    printf("%-10s %-12s %-12s %-10s\n", "X", "Q", "S_накоп", "Состояние");
-    printf("------------------------------------------------\n");
+    res = process_stream(in, cfg, logf, tmp, &st);
 
-    double x;
-    while (fscanf(in, "%lf", &x) == 1) {
-        if (n >= MAX_MEASUREMENTS) {
-            printf("Достигнут лимит измерений (%d).\n", MAX_MEASUREMENTS);
-            if (logf) fprintf(logf, "Достигнут лимит измерений.\n");
-            break;
-        }
+    if (!use_stdin) fclose(in);
 
-      
-        if (x < 0.0) {
-            printf("ВНИМАНИЕ: X = %.2f < 0 (вне области определения модели)\n", x);
-            if (logf) fprintf(logf, "ВНИМАНИЕ: X = %.2f < 0\n", x);
-        }
+    if (res.input_error || res.io_error) ret = 1;
 
-        double q = get_q(x);
-        Q[n] = q;
-
-       
-        current_state = check_control(q, &s_current, q0, smax, &alarm_already);
-
-        
-        update_stats_streaming(&stats, q);
-
-        
-        const char* state_str = (current_state == STATE_ALARM) ? "ТРЕВОГА" : "НОРМА";
-        printf("%-10.2f %-12.4f %-12.2f %-10s\n", x, q, s_current, state_str);
-
-        if (logf) {
-            fprintf(logf, "X=%.2f -> Q=%.4f  S=%.2f  %s\n",
-                x, q, s_current, state_str);
-        }
-
-      
-        static int first_alarm_printed = 0;
-
-        if (current_state == STATE_ALARM && !first_alarm_printed) {
-            printf("!!! ПЕРВАЯ ТРЕВОГА: накопленное отклонение %.2f > %.2f !!!\n",
-                s_current, smax);
-            if (logf) {
-                fprintf(logf, "!!! ПЕРВАЯ ТРЕВОГА: S=%.2f > Smax=%.2f !!!\n",
-                    s_current, smax);
-            }
-            first_alarm_printed = 1;
-        }
-
-        n++;
-    }
-
-    if (!use_stdin && in) fclose(in);
-
-    if (n == 0) {
-        printf("Нет данных для обработки.\n");
+    if (res.processed == 0) {
+        fprintf(stderr, "Нет данных для обработки.\n");
         if (logf) fclose(logf);
-        return 0;
+        fclose(tmp);
+        remove(TMP_NAME);
+        return ret;
     }
 
-  
-    finalize_stats(&stats, Q, n);
+    finalize_stats(&st);
+    if (!res.io_error && compute_median_from_file(tmp, st.count, &median)) {
+        st.median = median;
+    }
+    else {
+        fprintf(stderr, "Предупреждение: медиана не вычислена, показано среднее.\n");
+        st.median = st.mean;
+    }
+    fclose(tmp);
+    remove(TMP_NAME);
 
-   
-    print_stats(&stats);
-
-    printf("\nИтоговое состояние процесса: %s\n",
-        alarm_already ? "ТРЕВОГА" : "НОРМА");
+    print_stats(&st);
+    if (res.skipped > 0) {
+        printf("Пропущено некорректных значений (X < 0): %d\n", res.skipped);
+    }
+    printf("\nИтоговое состояние процесса: %s\n", res.alarm ? "ТРЕВОГА" : "НОРМА");
 
     if (logf) {
         fprintf(logf, "\n--- Итог ---\n");
-        fprintf(logf, "Измерений: %d\n", n);
-        fprintf(logf, "Состояние: %s\n", alarm_already ? "ТРЕВОГА" : "НОРМА");
+        fprintf(logf, "Измерений: %d (пропущено: %d)\n", res.processed, res.skipped);
+        fprintf(logf, "Состояние: %s\n", res.alarm ? "ТРЕВОГА" : "НОРМА");
         fclose(logf);
-        printf("Подробный лог сохранён в log.txt\n");
+        printf("Подробный лог сохранён в %s\n", cfg->log_name);
     }
 
+    return ret;
+}
+
+/**
+ * Читает пункт меню из stdin.
+ *
+ * @return номер пункта, -1 при нечисловом вводе, -2 при конце ввода
+ */
+static int read_choice(void) {
+    char buf[32];
+    int c;
+
+    if (!fgets(buf, sizeof(buf), stdin)) return -2;
+    if (sscanf(buf, "%d", &c) != 1) return -1;
+    return c;
+}
+
+/**
+ * Печатает главное меню и текущие параметры.
+ */
+static void print_menu(const char* filename, const Settings* cfg) {
+    printf("\n=========== ГЛАВНОЕ МЕНЮ ===========\n");
+    printf("Источник: файл \"%s\"\n", filename);
+    printf("Q0 = %.2f, Smax = %.2f, лимит = %d, вывод: %s, лог: %s\n",
+        cfg->q0, cfg->smax, cfg->limit, cfg->brief ? "краткий" : "построчный", cfg->log_name);
+    printf("  1 - Настроить Q0 и Smax\n");
+    printf("  2 - Выбрать источник данных (файл)\n");
+    printf("  3 - Дополнительные настройки (лог, формат вывода, лимит)\n");
+    printf("  4 - Запустить обработку\n");
+    printf("  5 - Повторить с другими настройками (Q0/Smax + запуск)\n");
+    printf("  0 - Выход\n");
+    printf("Ваш выбор: ");
+}
+
+/**
+ * Выбор файла-источника.
+ */
+static void choose_source(char* filename) {
+    char buf[NAME_LEN];
+    int c;
+
+    printf("\nИсточник данных:\n");
+    printf("  1 - файл input.txt\n");
+    printf("  2 - указать имя файла\n");
+    printf("(stdin: запуск программы с аргументом \"-\", см. README)\n");
+    printf("Ваш выбор: ");
+    c = read_choice();
+
+    if (c == 1) {
+        strcpy(filename, "input.txt");
+    }
+    else if (c == 2) {
+        printf("Введите имя файла: ");
+        if (fgets(buf, sizeof(buf), stdin)) {
+            buf[strcspn(buf, "\r\n")] = '\0';
+            if (buf[0] != '\0') strcpy(filename, buf);
+        }
+    }
+    else {
+        fprintf(stderr, "Источник не изменён.\n");
+    }
+}
+
+/**
+ * Главная функция: приветствие, разбор аргументов, меню или потоковый режим.
+ */
+int main(int argc, char* argv[]) {
+    Settings cfg;
+    char filename[NAME_LEN];
+    int use_stdin;
+    int choice;
+    int running;
+
+    setlocale(LC_ALL, "");
+
+    cfg = default_settings();
+    strcpy(filename, "input.txt");
+    use_stdin = 0;
+    running = 1;
+
+    printf("=== ЦИФРОВОЙ ДВОЙНИК ЭНЕРГЕТИЧЕСКОЙ УСТАНОВКИ ===\n");
+    printf("Вариант A30. Контроль процесса по накопленному отклонению.\n");
+
+    if (!parse_args(argc, argv, &cfg, filename, &use_stdin)) {
+        return 1;
+    }
+
+    /* stdin занят данными, поэтому меню не нужно: настройки только из аргументов */
+    if (use_stdin) {
+        return run_session(filename, 1, &cfg);
+    }
+
+    while (running) {
+        print_menu(filename, &cfg);
+        choice = read_choice();
+
+        switch (choice) {
+        case 1:
+            cfg = input_settings(cfg);
+            break;
+        case 2:
+            choose_source(filename);
+            break;
+        case 3:
+            cfg = input_extra_settings(cfg);
+            break;
+        case 4:
+            run_session(filename, 0, &cfg);
+            break;
+        case 5:
+            cfg = input_settings(cfg);
+            run_session(filename, 0, &cfg);
+            break;
+        case 0:
+        case -2:
+            running = 0;
+            break;
+        default:
+            fprintf(stderr, "Неизвестный пункт меню.\n");
+            break;
+        }
+    }
+
+    printf("\nЗавершение работы.\n");
     return 0;
 }
