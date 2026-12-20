@@ -1,4 +1,4 @@
-#ifndef _CRT_SECURE_NO_WARNINGS
+п»ї#ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
 #endif
 #include <stdio.h>
@@ -9,12 +9,12 @@
 #include "statistics.h"
 
 /**
- * Разбор аргументов командной строки.
- * Формат: program [имя_файла | -] [-q0 N] [-smax N] [-limit N] [-log имя] [-brief]
- * "-" означает чтение данных из stdin (тогда меню не показывается,
- * а настройки задаются только аргументами).
+ * Р Р°Р·Р±РѕСЂ Р°СЂРіСѓРјРµРЅС‚РѕРІ РєРѕРјР°РЅРґРЅРѕР№ СЃС‚СЂРѕРєРё.
+ * Р¤РѕСЂРјР°С‚: program [РёРјСЏ_С„Р°Р№Р»Р° | -] [-q0 N] [-smax N] [-limit N] [-log РёРјСЏ] [-brief]
+ * "-" РѕР·РЅР°С‡Р°РµС‚ С‡С‚РµРЅРёРµ РґР°РЅРЅС‹С… РёР· stdin (С‚РѕРіРґР° РјРµРЅСЋ РЅРµ РїРѕРєР°Р·С‹РІР°РµС‚СЃСЏ,
+ * Р° РЅР°СЃС‚СЂРѕР№РєРё Р·Р°РґР°СЋС‚СЃСЏ С‚РѕР»СЊРєРѕ Р°СЂРіСѓРјРµРЅС‚Р°РјРё).
  *
- * @return 1 при успехе, 0 при ошибке в аргументах
+ * @return 1 РїСЂРё СѓСЃРїРµС…Рµ, 0 РїСЂРё РѕС€РёР±РєРµ РІ Р°СЂРіСѓРјРµРЅС‚Р°С…
  */
 static int parse_args(int argc, char* argv[], Settings* cfg, char* filename, int* use_stdin) {
     int i;
@@ -35,7 +35,7 @@ static int parse_args(int argc, char* argv[], Settings* cfg, char* filename, int
         else if (strcmp(opt, "-q0") == 0 || strcmp(opt, "-smax") == 0 ||
                  strcmp(opt, "-limit") == 0 || strcmp(opt, "-log") == 0) {
             if (i + 1 >= argc) {
-                fprintf(stderr, "Ошибка: у параметра %s нет значения\n", opt);
+                fprintf(stderr, "РћС€РёР±РєР°: Сѓ РїР°СЂР°РјРµС‚СЂР° %s РЅРµС‚ Р·РЅР°С‡РµРЅРёСЏ\n", opt);
                 return 0;
             }
             val = argv[++i];
@@ -48,7 +48,7 @@ static int parse_args(int argc, char* argv[], Settings* cfg, char* filename, int
 
             d = strtod(val, &end);
             if (*val == '\0' || *end != '\0') {
-                fprintf(stderr, "Ошибка: \"%s\" не число (параметр %s)\n", val, opt);
+                fprintf(stderr, "РћС€РёР±РєР°: \"%s\" РЅРµ С‡РёСЃР»Рѕ (РїР°СЂР°РјРµС‚СЂ %s)\n", val, opt);
                 return 0;
             }
             if (strcmp(opt, "-q0") == 0) {
@@ -56,21 +56,21 @@ static int parse_args(int argc, char* argv[], Settings* cfg, char* filename, int
             }
             else if (strcmp(opt, "-smax") == 0) {
                 if (d <= 0.0) {
-                    fprintf(stderr, "Ошибка: Smax должен быть > 0\n");
+                    fprintf(stderr, "РћС€РёР±РєР°: Smax РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ > 0\n");
                     return 0;
                 }
                 cfg->smax = d;
             }
             else {
                 if (d < 1.0) {
-                    fprintf(stderr, "Ошибка: лимит должен быть >= 1\n");
+                    fprintf(stderr, "РћС€РёР±РєР°: Р»РёРјРёС‚ РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ >= 1\n");
                     return 0;
                 }
                 cfg->limit = (int)d;
             }
         }
         else if (opt[0] == '-') {
-            fprintf(stderr, "Ошибка: неизвестный параметр %s\n", opt);
+            fprintf(stderr, "РћС€РёР±РєР°: РЅРµРёР·РІРµСЃС‚РЅС‹Р№ РїР°СЂР°РјРµС‚СЂ %s\n", opt);
             return 0;
         }
         else {
@@ -95,30 +95,30 @@ static int run_session(const char* filename, int use_stdin, const Settings* cfg)
     st.capacity = cfg->limit;
     st.values = (double*)malloc((size_t)st.capacity * sizeof(double));
     if (!st.values) {
-        fprintf(stderr, "Ошибка: не удалось выделить память под массив Q_i.\n");
+        fprintf(stderr, "РћС€РёР±РєР°: РЅРµ СѓРґР°Р»РѕСЃСЊ РІС‹РґРµР»РёС‚СЊ РїР°РјСЏС‚СЊ РїРѕРґ РјР°СЃСЃРёРІ Q_i.\n");
         return 1;
     }
 
     if (use_stdin) {
         in = stdin;
-        printf("\nЧтение данных из stdin (Ctrl+D / Ctrl+Z для завершения)...\n");
+        printf("\nР§С‚РµРЅРёРµ РґР°РЅРЅС‹С… РёР· stdin (Ctrl+D / Ctrl+Z РґР»СЏ Р·Р°РІРµСЂС€РµРЅРёСЏ)...\n");
     }
     else {
         in = fopen(filename, "r");
         if (!in) {
-            fprintf(stderr, "Ошибка: не удалось открыть файл \"%s\"\n", filename);
+            fprintf(stderr, "РћС€РёР±РєР°: РЅРµ СѓРґР°Р»РѕСЃСЊ РѕС‚РєСЂС‹С‚СЊ С„Р°Р№Р» \"%s\"\n", filename);
             free(st.values);
             return 1;
         }
-        printf("\nЧтение данных из файла \"%s\"...\n", filename);
+        printf("\nР§С‚РµРЅРёРµ РґР°РЅРЅС‹С… РёР· С„Р°Р№Р»Р° \"%s\"...\n", filename);
     }
 
     logf = fopen(cfg->log_name, "w");
     if (!logf) {
-        fprintf(stderr, "Предупреждение: не удалось создать %s\n", cfg->log_name);
+        fprintf(stderr, "РџСЂРµРґСѓРїСЂРµР¶РґРµРЅРёРµ: РЅРµ СѓРґР°Р»РѕСЃСЊ СЃРѕР·РґР°С‚СЊ %s\n", cfg->log_name);
     }
     else {
-        fprintf(logf, "--- Лог обработки цифрового двойника ---\n");
+        fprintf(logf, "--- Р›РѕРі РѕР±СЂР°Р±РѕС‚РєРё С†РёС„СЂРѕРІРѕРіРѕ РґРІРѕР№РЅРёРєР° ---\n");
         fprintf(logf, "Q0 = %.2f, Smax = %.2f\n\n", cfg->q0, cfg->smax);
     }
 
@@ -129,7 +129,7 @@ static int run_session(const char* filename, int use_stdin, const Settings* cfg)
     if (res.input_error || res.io_error) ret = 1;
 
     if (res.processed == 0) {
-        fprintf(stderr, "Нет данных для обработки.\n");
+        fprintf(stderr, "РќРµС‚ РґР°РЅРЅС‹С… РґР»СЏ РѕР±СЂР°Р±РѕС‚РєРё.\n");
         if (logf) fclose(logf);
         free(st.values);
         return ret;
@@ -139,25 +139,25 @@ static int run_session(const char* filename, int use_stdin, const Settings* cfg)
     print_stats(&st);
     free(st.values);
     if (res.skipped > 0) {
-        printf("Пропущено некорректных значений (X < 0): %d\n", res.skipped);
+        printf("РџСЂРѕРїСѓС‰РµРЅРѕ РЅРµРєРѕСЂСЂРµРєС‚РЅС‹С… Р·РЅР°С‡РµРЅРёР№ (X < 0): %d\n", res.skipped);
     }
-    printf("\nИтоговое состояние процесса: %s\n", res.alarm ? "ТРЕВОГА" : "НОРМА");
+    printf("\nРС‚РѕРіРѕРІРѕРµ СЃРѕСЃС‚РѕСЏРЅРёРµ РїСЂРѕС†РµСЃСЃР°: %s\n", res.alarm ? "РўР Р•Р’РћР“Рђ" : "РќРћР РњРђ");
 
     if (logf) {
-        fprintf(logf, "\n--- Итог ---\n");
-        fprintf(logf, "Измерений: %d (пропущено: %d)\n", res.processed, res.skipped);
-        fprintf(logf, "Состояние: %s\n", res.alarm ? "ТРЕВОГА" : "НОРМА");
+        fprintf(logf, "\n--- РС‚РѕРі ---\n");
+        fprintf(logf, "РР·РјРµСЂРµРЅРёР№: %d (РїСЂРѕРїСѓС‰РµРЅРѕ: %d)\n", res.processed, res.skipped);
+        fprintf(logf, "РЎРѕСЃС‚РѕСЏРЅРёРµ: %s\n", res.alarm ? "РўР Р•Р’РћР“Рђ" : "РќРћР РњРђ");
         fclose(logf);
-        printf("Подробный лог сохранён в %s\n", cfg->log_name);
+        printf("РџРѕРґСЂРѕР±РЅС‹Р№ Р»РѕРі СЃРѕС…СЂР°РЅС‘РЅ РІ %s\n", cfg->log_name);
     }
 
     return ret;
 }
 
 /**
- * Читает пункт меню из stdin.
+ * Р§РёС‚Р°РµС‚ РїСѓРЅРєС‚ РјРµРЅСЋ РёР· stdin.
  *
- * @return номер пункта, -1 при нечисловом вводе, -2 при конце ввода
+ * @return РЅРѕРјРµСЂ РїСѓРЅРєС‚Р°, -1 РїСЂРё РЅРµС‡РёСЃР»РѕРІРѕРј РІРІРѕРґРµ, -2 РїСЂРё РєРѕРЅС†Рµ РІРІРѕРґР°
  */
 static int read_choice(void) {
     char buf[32];
@@ -169,54 +169,54 @@ static int read_choice(void) {
 }
 
 /**
- * Печатает главное меню и текущие параметры.
+ * РџРµС‡Р°С‚Р°РµС‚ РіР»Р°РІРЅРѕРµ РјРµРЅСЋ Рё С‚РµРєСѓС‰РёРµ РїР°СЂР°РјРµС‚СЂС‹.
  */
 static void print_menu(const char* filename, const Settings* cfg) {
-    printf("\n=========== ГЛАВНОЕ МЕНЮ ===========\n");
-    printf("Источник: файл \"%s\"\n", filename);
-    printf("Q0 = %.2f, Smax = %.2f, лимит = %d, вывод: %s, лог: %s\n",
-        cfg->q0, cfg->smax, cfg->limit, cfg->brief ? "краткий" : "построчный", cfg->log_name);
-    printf("  1 - Настроить Q0 и Smax\n");
-    printf("  2 - Выбрать источник данных (файл)\n");
-    printf("  3 - Дополнительные настройки (лог, формат вывода, лимит)\n");
-    printf("  4 - Запустить обработку\n");
-    printf("  5 - Повторить с другими настройками (Q0/Smax + запуск)\n");
-    printf("  6 - Рассчитать статистику\n");
-    printf("  0 - Выход\n");
-    printf("Ваш выбор: ");
+    printf("\n=========== Р“Р›РђР’РќРћР• РњР•РќР® ===========\n");
+    printf("РСЃС‚РѕС‡РЅРёРє: С„Р°Р№Р» \"%s\"\n", filename);
+    printf("Q0 = %.2f, Smax = %.2f, Р»РёРјРёС‚ = %d, РІС‹РІРѕРґ: %s, Р»РѕРі: %s\n",
+        cfg->q0, cfg->smax, cfg->limit, cfg->brief ? "РєСЂР°С‚РєРёР№" : "РїРѕСЃС‚СЂРѕС‡РЅС‹Р№", cfg->log_name);
+    printf("  1 - РќР°СЃС‚СЂРѕРёС‚СЊ Q0 Рё Smax\n");
+    printf("  2 - Р’С‹Р±СЂР°С‚СЊ РёСЃС‚РѕС‡РЅРёРє РґР°РЅРЅС‹С… (С„Р°Р№Р»)\n");
+    printf("  3 - Р”РѕРїРѕР»РЅРёС‚РµР»СЊРЅС‹Рµ РЅР°СЃС‚СЂРѕР№РєРё (Р»РѕРі, С„РѕСЂРјР°С‚ РІС‹РІРѕРґР°, Р»РёРјРёС‚)\n");
+    printf("  4 - Р—Р°РїСѓСЃС‚РёС‚СЊ РѕР±СЂР°Р±РѕС‚РєСѓ\n");
+    printf("  5 - РџРѕРІС‚РѕСЂРёС‚СЊ СЃ РґСЂСѓРіРёРјРё РЅР°СЃС‚СЂРѕР№РєР°РјРё (Q0/Smax + Р·Р°РїСѓСЃРє)\n");
+    printf("  6 - Р Р°СЃСЃС‡РёС‚Р°С‚СЊ СЃС‚Р°С‚РёСЃС‚РёРєСѓ\n");
+    printf("  0 - Р’С‹С…РѕРґ\n");
+    printf("Р’Р°С€ РІС‹Р±РѕСЂ: ");
 }
 
 /**
- * Выбор файла-источника.
+ * Р’С‹Р±РѕСЂ С„Р°Р№Р»Р°-РёСЃС‚РѕС‡РЅРёРєР°.
  */
 static void choose_source(char* filename) {
     char buf[NAME_LEN];
     int c;
 
-    printf("\nИсточник данных:\n");
-    printf("  1 - файл input.txt\n");
-    printf("  2 - указать имя файла\n");
-    printf("(stdin: запуск программы с аргументом \"-\", см. README)\n");
-    printf("Ваш выбор: ");
+    printf("\nРСЃС‚РѕС‡РЅРёРє РґР°РЅРЅС‹С…:\n");
+    printf("  1 - С„Р°Р№Р» input.txt\n");
+    printf("  2 - СѓРєР°Р·Р°С‚СЊ РёРјСЏ С„Р°Р№Р»Р°\n");
+    printf("(stdin: Р·Р°РїСѓСЃРє РїСЂРѕРіСЂР°РјРјС‹ СЃ Р°СЂРіСѓРјРµРЅС‚РѕРј \"-\", СЃРј. README)\n");
+    printf("Р’Р°С€ РІС‹Р±РѕСЂ: ");
     c = read_choice();
 
     if (c == 1) {
         strcpy(filename, "input.txt");
     }
     else if (c == 2) {
-        printf("Введите имя файла: ");
+        printf("Р’РІРµРґРёС‚Рµ РёРјСЏ С„Р°Р№Р»Р°: ");
         if (fgets(buf, sizeof(buf), stdin)) {
             buf[strcspn(buf, "\r\n")] = '\0';
             if (buf[0] != '\0') strcpy(filename, buf);
         }
     }
     else {
-        fprintf(stderr, "Источник не изменён.\n");
+        fprintf(stderr, "РСЃС‚РѕС‡РЅРёРє РЅРµ РёР·РјРµРЅС‘РЅ.\n");
     }
 }
 
 /**
- * Главная функция: приветствие, разбор аргументов, меню или потоковый режим.
+ * Р“Р»Р°РІРЅР°СЏ С„СѓРЅРєС†РёСЏ: РїСЂРёРІРµС‚СЃС‚РІРёРµ, СЂР°Р·Р±РѕСЂ Р°СЂРіСѓРјРµРЅС‚РѕРІ, РјРµРЅСЋ РёР»Рё РїРѕС‚РѕРєРѕРІС‹Р№ СЂРµР¶РёРј.
  */
 int main(int argc, char* argv[]) {
     Settings cfg;
@@ -232,14 +232,14 @@ int main(int argc, char* argv[]) {
     use_stdin = 0;
     running = 1;
 
-    printf("=== ЦИФРОВОЙ ДВОЙНИК ЭНЕРГЕТИЧЕСКОЙ УСТАНОВКИ ===\n");
-    printf("Вариант A30. Контроль процесса по накопленному отклонению.\n");
+    printf("=== Р¦РР¤Р РћР’РћР™ Р”Р’РћР™РќРРљ Р­РќР•Р Р“Р•РўРР§Р•РЎРљРћР™ РЈРЎРўРђРќРћР’РљР ===\n");
+    printf("Р’Р°СЂРёР°РЅС‚ A30. РљРѕРЅС‚СЂРѕР»СЊ РїСЂРѕС†РµСЃСЃР° РїРѕ РЅР°РєРѕРїР»РµРЅРЅРѕРјСѓ РѕС‚РєР»РѕРЅРµРЅРёСЋ.\n");
 
     if (!parse_args(argc, argv, &cfg, filename, &use_stdin)) {
         return 1;
     }
 
-    /* stdin занят данными, поэтому меню не нужно: настройки только из аргументов */
+    /* stdin Р·Р°РЅСЏС‚ РґР°РЅРЅС‹РјРё, РїРѕСЌС‚РѕРјСѓ РјРµРЅСЋ РЅРµ РЅСѓР¶РЅРѕ: РЅР°СЃС‚СЂРѕР№РєРё С‚РѕР»СЊРєРѕ РёР· Р°СЂРіСѓРјРµРЅС‚РѕРІ */
     if (use_stdin) {
         return run_session(filename, 1, &cfg);
     }
@@ -273,11 +273,11 @@ int main(int argc, char* argv[]) {
             running = 0;
             break;
         default:
-            fprintf(stderr, "Неизвестный пункт меню.\n");
+            fprintf(stderr, "РќРµРёР·РІРµСЃС‚РЅС‹Р№ РїСѓРЅРєС‚ РјРµРЅСЋ.\n");
             break;
         }
     }
 
-    printf("\nЗавершение работы.\n");
+    printf("\nР—Р°РІРµСЂС€РµРЅРёРµ СЂР°Р±РѕС‚С‹.\n");
     return 0;
 }
