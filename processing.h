@@ -1,4 +1,4 @@
-﻿#ifndef PROCESSING_H
+#ifndef PROCESSING_H
 #define PROCESSING_H
 
 #include <stdio.h>
@@ -41,6 +41,8 @@ typedef struct {
     double max_q;       /**< Максимальное значение Q */
     double m2;          /**< Служебная сумма квадратов отклонений (алгоритм Велфорда) */
     int count;          /**< Количество обработанных измерений */
+    double* values;     /**< Динамический массив накопленных значений Q_i */
+    int capacity;       /**< Вместимость массива values */
 } Stats;
 
 /**
@@ -108,31 +110,18 @@ void update_stats_streaming(Stats* s, double q);
 void finalize_stats(Stats* s);
 
 /**
- * Вычисляет медиану без массива в памяти: значения Q лежат во временном
- * файле (бинарные double), k-я порядковая статистика ищется повторными
- * проходами по файлу (память O(1), время O(n * число различных значений)).
- *
- * @param tmp     Временный файл со значениями Q
- * @param n       Количество значений в файле
- * @param median  Куда записать результат
- * @return 1 при успехе, 0 при ошибке
- */
-int compute_median_from_file(FILE* tmp, int n, double* median);
-
-/**
  * Читает числа X из потока и обрабатывает их по одному:
  * X -> Q -> накопление -> состояние -> статистика -> вывод -> следующая запись.
- * Значения Q дописываются во временный файл tmp (для медианы).
+ * Корректные значения Q_i добавляются в динамический массив статистики.
  * Предупреждения и ошибки выводятся в stderr.
  *
  * @param in   Входной поток
  * @param cfg  Настройки
  * @param logf Лог-файл (может быть NULL)
- * @param tmp  Временный файл для значений Q
  * @param st   Статистика (должна быть обнулена)
  * @return Итог обработки
  */
-RunResult process_stream(FILE* in, const Settings* cfg, FILE* logf, FILE* tmp, Stats* st);
+RunResult process_stream(FILE* in, const Settings* cfg, FILE* logf, Stats* st);
 
 /**
  * Выводит статистические показатели на экран.

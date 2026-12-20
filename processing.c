@@ -1,22 +1,23 @@
-п»ї#ifndef _CRT_SECURE_NO_WARNINGS
+#ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
 #endif
 #include "processing.h"
+#include "statistics.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
 /**
- * Р’РѕР·РІСЂР°С‰Р°РµС‚ С‚РµРєСЃС‚РѕРІРѕРµ РЅР°Р·РІР°РЅРёРµ СЃРѕСЃС‚РѕСЏРЅРёСЏ.
+ * Возвращает текстовое название состояния.
  */
 static const char* state_name(State st) {
-    if (st == STATE_ALARM) return "РўР Р•Р’РћР“Рђ";
-    if (st == STATE_UNKNOWN) return "РћРЁРР‘РљРђ X";
-    return "РќРћР РњРђ";
+    if (st == STATE_ALARM) return "ТРЕВОГА";
+    if (st == STATE_UNKNOWN) return "ОШИБКА X";
+    return "НОРМА";
 }
 
 /**
- * РќР°СЃС‚СЂРѕР№РєРё РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ.
+ * Настройки по умолчанию.
  */
 Settings default_settings(void) {
     Settings s;
@@ -30,7 +31,7 @@ Settings default_settings(void) {
 }
 
 /**
- * Р Р°СЃС‡С‘С‚ РёРЅРґРёРєР°С‚РѕСЂР° СЃРѕСЃС‚РѕСЏРЅРёСЏ РїСЂРѕС†РµСЃСЃР° Q РїРѕ РєСѓСЃРѕС‡РЅРѕ-Р·Р°РґР°РЅРЅРѕР№ С„СѓРЅРєС†РёРё.
+ * Расчёт индикатора состояния процесса Q по кусочно-заданной функции.
  */
 double calc_q(double x) {
     if (x < 100.0) {
@@ -43,14 +44,14 @@ double calc_q(double x) {
 }
 
 /**
- * РќР°РєРѕРїР»РµРЅРЅРѕРµ РѕС‚РєР»РѕРЅРµРЅРёРµ (РєРѕРЅС‚СЂРѕР»СЊ С‚РёРїР° C).
+ * Накопленное отклонение (контроль типа C).
  */
 double update_accumulated(double q, double q0, double s_prev) {
     return s_prev + fabs(q - q0);
 }
 
 /**
- * РЎРѕСЃС‚РѕСЏРЅРёРµ РїСЂРѕС†РµСЃСЃР°. РџРѕСЃР»Рµ РїРµСЂРІРѕР№ С‚СЂРµРІРѕРіРё РѕСЃС‚Р°С‘С‚СЃСЏ ALARM.
+ * Состояние процесса. После первой тревоги остаётся ALARM.
  */
 State get_state(double s_current, double smax, int alarm_already) {
     if (alarm_already || s_current > smax) {
@@ -60,12 +61,14 @@ State get_state(double s_current, double smax, int alarm_already) {
 }
 
 /**
- * РџРѕС‚РѕРєРѕРІРѕРµ РѕР±РЅРѕРІР»РµРЅРёРµ СЃС‚Р°С‚РёСЃС‚РёРє (Р°Р»РіРѕСЂРёС‚Рј Р’РµР»С„РѕСЂРґР°).
+ * Потоковое обновление статистик (алгоритм Велфорда).
  */
 void update_stats_streaming(Stats* s, double q) {
     double delta;
     double delta2;
 
+    if (s->count >= s->capacity) return;
+    s->values[s->count] = q;
     s->count++;
     delta = q - s->mean;
     s->mean += delta / s->count;
@@ -82,74 +85,22 @@ void update_stats_streaming(Stats* s, double q) {
 }
 
 /**
- * Р”РёСЃРїРµСЂСЃРёСЏ Рё РЎРљРћ РїРѕ РЅР°РєРѕРїР»РµРЅРЅРѕР№ СЃСѓРјРјРµ m2.
+ * Дисперсия и СКО по накопленной сумме m2.
  */
 void finalize_stats(Stats* s) {
     if (s->count == 0) return;
-    s->variance = s->m2 / s->count;
-    s->stddev = sqrt(s->variance);
+    s->mean = stats_mean(s->values, s->count);
+    s->median = stats_median(s->values, s->count);
+    s->variance = stats_variance(s->values, s->count);
+    s->stddev = stats_stddev(s->values, s->count);
+    s->min_q = stats_min(s->values, s->count);
+    s->max_q = stats_max(s->values, s->count);
 }
 
 /**
- * РС‰РµС‚ k-Р№ (СЃ РЅСѓР»СЏ) СЌР»РµРјРµРЅС‚ РІ РѕС‚СЃРѕСЂС‚РёСЂРѕРІР°РЅРЅРѕРј РїРѕСЂСЏРґРєРµ, РЅРµ С…СЂР°РЅСЏ РґР°РЅРЅС‹Рµ РІ РїР°РјСЏС‚Рё.
- * РљР°Р¶РґС‹Р№ РїСЂРѕС…РѕРґ РЅР°С…РѕРґРёС‚ СЃР»РµРґСѓСЋС‰РµРµ РїРѕ РІРµР»РёС‡РёРЅРµ СЂР°Р·Р»РёС‡РЅРѕРµ Р·РЅР°С‡РµРЅРёРµ Рё С‡РёСЃР»Рѕ РµРіРѕ РїРѕРІС‚РѕСЂРѕРІ.
+ * Потоковая обработка входных данных.
  */
-static int find_kth(FILE* f, int k, double* out) {
-    double v;
-    double low = 0.0;
-    double best = 0.0;
-    int have_low = 0;
-    int have_best;
-    int cum = 0;
-    int cnt;
-
-    for (;;) {
-        have_best = 0;
-        cnt = 0;
-        rewind(f);
-        while (fread(&v, sizeof(double), 1, f) == 1) {
-            if (have_low && v <= low) continue;
-            if (!have_best || v < best) {
-                best = v;
-                cnt = 1;
-                have_best = 1;
-            }
-            else if (v == best) {
-                cnt++;
-            }
-        }
-        if (!have_best) return 0;
-        cum += cnt;
-        if (cum > k) {
-            *out = best;
-            return 1;
-        }
-        low = best;
-        have_low = 1;
-    }
-}
-
-/**
- * РњРµРґРёР°РЅР° РїРѕ Р·РЅР°С‡РµРЅРёСЏРј РёР· РІСЂРµРјРµРЅРЅРѕРіРѕ С„Р°Р№Р»Р°.
- */
-int compute_median_from_file(FILE* tmp, int n, double* median) {
-    double a;
-    double b;
-
-    if (n <= 0) return 0;
-    if (n % 2 == 1) {
-        return find_kth(tmp, n / 2, median);
-    }
-    if (!find_kth(tmp, n / 2 - 1, &a)) return 0;
-    if (!find_kth(tmp, n / 2, &b)) return 0;
-    *median = (a + b) / 2.0;
-    return 1;
-}
-
-/**
- * РџРѕС‚РѕРєРѕРІР°СЏ РѕР±СЂР°Р±РѕС‚РєР° РІС…РѕРґРЅС‹С… РґР°РЅРЅС‹С….
- */
-RunResult process_stream(FILE* in, const Settings* cfg, FILE* logf, FILE* tmp, Stats* st) {
+RunResult process_stream(FILE* in, const Settings* cfg, FILE* logf, Stats* st) {
     RunResult res;
     double x;
     double q;
@@ -159,22 +110,22 @@ RunResult process_stream(FILE* in, const Settings* cfg, FILE* logf, FILE* tmp, S
     memset(&res, 0, sizeof(res));
 
     if (!cfg->brief) {
-        printf("\n--- РќР°С‡Р°Р»Рѕ РѕР±СЂР°Р±РѕС‚РєРё ---\n");
-        printf("%-10s %-12s %-12s %-10s\n", "X", "Q", "S_РЅР°РєРѕРї", "РЎРѕСЃС‚РѕСЏРЅРёРµ");
+        printf("\n--- Начало обработки ---\n");
+        printf("%-10s %-12s %-12s %-10s\n", "X", "Q", "S_накоп", "Состояние");
         printf("------------------------------------------------\n");
     }
 
     while (fscanf(in, "%lf", &x) == 1) {
         if (res.processed >= cfg->limit) {
-            fprintf(stderr, "Р”РѕСЃС‚РёРіРЅСѓС‚ Р»РёРјРёС‚ РёР·РјРµСЂРµРЅРёР№ (%d).\n", cfg->limit);
-            if (logf) fprintf(logf, "Р”РѕСЃС‚РёРіРЅСѓС‚ Р»РёРјРёС‚ РёР·РјРµСЂРµРЅРёР№ (%d).\n", cfg->limit);
+            fprintf(stderr, "Достигнут лимит измерений (%d).\n", cfg->limit);
+            if (logf) fprintf(logf, "Достигнут лимит измерений (%d).\n", cfg->limit);
             res.limit_reached = 1;
             break;
         }
 
         if (x < 0.0) {
-            fprintf(stderr, "Р’РќРРњРђРќРР•: X = %.2f < 0 (РІРЅРµ РѕР±Р»Р°СЃС‚Рё РѕРїСЂРµРґРµР»РµРЅРёСЏ РјРѕРґРµР»Рё), Р·РЅР°С‡РµРЅРёРµ РїСЂРѕРїСѓС‰РµРЅРѕ\n", x);
-            if (logf) fprintf(logf, "Р’РќРРњРђРќРР•: X = %.2f < 0, Р·РЅР°С‡РµРЅРёРµ РїСЂРѕРїСѓС‰РµРЅРѕ (%s)\n", x, state_name(STATE_UNKNOWN));
+            fprintf(stderr, "ВНИМАНИЕ: X = %.2f < 0 (вне области определения модели), значение пропущено\n", x);
+            if (logf) fprintf(logf, "ВНИМАНИЕ: X = %.2f < 0, значение пропущено (%s)\n", x, state_name(STATE_UNKNOWN));
             if (!cfg->brief) {
                 printf("%-10.2f %-12s %-12s %-10s\n", x, "-", "-", state_name(STATE_UNKNOWN));
             }
@@ -187,11 +138,6 @@ RunResult process_stream(FILE* in, const Settings* cfg, FILE* logf, FILE* tmp, S
         state = get_state(s_current, cfg->smax, res.alarm);
         update_stats_streaming(st, q);
 
-        if (fwrite(&q, sizeof(double), 1, tmp) != 1) {
-            fprintf(stderr, "РћС€РёР±РєР° Р·Р°РїРёСЃРё РІРѕ РІСЂРµРјРµРЅРЅС‹Р№ С„Р°Р№Р», РјРµРґРёР°РЅР° Р±СѓРґРµС‚ РЅРµРґРѕСЃС‚СѓРїРЅР°.\n");
-            res.io_error = 1;
-        }
-
         if (!cfg->brief) {
             printf("%-10.2f %-12.4f %-12.2f %-10s\n", x, q, s_current, state_name(state));
         }
@@ -201,9 +147,9 @@ RunResult process_stream(FILE* in, const Settings* cfg, FILE* logf, FILE* tmp, S
 
         if (state == STATE_ALARM && !res.alarm) {
             res.alarm = 1;
-            printf("!!! РџР•Р Р’РђРЇ РўР Р•Р’РћР“Рђ: РЅР°РєРѕРїР»РµРЅРЅРѕРµ РѕС‚РєР»РѕРЅРµРЅРёРµ %.2f > %.2f !!!\n", s_current, cfg->smax);
+            printf("!!! ПЕРВАЯ ТРЕВОГА: накопленное отклонение %.2f > %.2f !!!\n", s_current, cfg->smax);
             if (logf) {
-                fprintf(logf, "!!! РџР•Р Р’РђРЇ РўР Р•Р’РћР“Рђ: S=%.2f > Smax=%.2f !!!\n", s_current, cfg->smax);
+                fprintf(logf, "!!! ПЕРВАЯ ТРЕВОГА: S=%.2f > Smax=%.2f !!!\n", s_current, cfg->smax);
             }
         }
 
@@ -211,8 +157,8 @@ RunResult process_stream(FILE* in, const Settings* cfg, FILE* logf, FILE* tmp, S
     }
 
     if (!res.limit_reached && (ferror(in) || !feof(in))) {
-        fprintf(stderr, "РћС€РёР±РєР°: РІРѕ РІС…РѕРґРЅС‹С… РґР°РЅРЅС‹С… РІСЃС‚СЂРµС‚РёР»РѕСЃСЊ РЅРµ С‡РёСЃР»Рѕ, С‡С‚РµРЅРёРµ РѕСЃС‚Р°РЅРѕРІР»РµРЅРѕ.\n");
-        if (logf) fprintf(logf, "РћС€РёР±РєР°: РЅРµРєРѕСЂСЂРµРєС‚РЅРѕРµ Р·РЅР°С‡РµРЅРёРµ РІРѕ РІС…РѕРґРЅС‹С… РґР°РЅРЅС‹С….\n");
+        fprintf(stderr, "Ошибка: во входных данных встретилось не число, чтение остановлено.\n");
+        if (logf) fprintf(logf, "Ошибка: некорректное значение во входных данных.\n");
         res.input_error = 1;
     }
 
@@ -220,58 +166,58 @@ RunResult process_stream(FILE* in, const Settings* cfg, FILE* logf, FILE* tmp, S
 }
 
 /**
- * Р’С‹РІРѕРґ СЃС‚Р°С‚РёСЃС‚РёРєРё.
+ * Вывод статистики.
  */
 void print_stats(const Stats* s) {
-    printf("\n========== РЎРўРђРўРРЎРўРРљРђ ==========\n");
-    printf("РљРѕР»РёС‡РµСЃС‚РІРѕ РёР·РјРµСЂРµРЅРёР№ : %d\n", s->count);
-    printf("РЎСЂРµРґРЅРµРµ              : %.4f\n", s->mean);
-    printf("РњРµРґРёР°РЅР°              : %.4f\n", s->median);
-    printf("Р”РёСЃРїРµСЂСЃРёСЏ            : %.4f\n", s->variance);
-    printf("РЎРљРћ                  : %.4f\n", s->stddev);
-    printf("РњРёРЅРёРјСѓРј Q            : %.4f\n", s->min_q);
-    printf("РњР°РєСЃРёРјСѓРј Q           : %.4f\n", s->max_q);
+    printf("\n========== СТАТИСТИКА ==========\n");
+    printf("Количество измерений : %d\n", s->count);
+    printf("Среднее              : %.4f\n", s->mean);
+    printf("Медиана              : %.4f\n", s->median);
+    printf("Дисперсия            : %.4f\n", s->variance);
+    printf("СКО                  : %.4f\n", s->stddev);
+    printf("Минимум Q            : %.4f\n", s->min_q);
+    printf("Максимум Q           : %.4f\n", s->max_q);
     printf("================================\n");
 }
 
 /**
- * Р”РёР°Р»РѕРі РЅР°СЃС‚СЂРѕР№РєРё Q0 Рё Smax.
+ * Диалог настройки Q0 и Smax.
  */
 Settings input_settings(Settings cur) {
     char buf[256];
     double v;
 
-    printf("\n--- РќР°СЃС‚СЂРѕР№РєР° РїР°СЂР°РјРµС‚СЂРѕРІ РєРѕРЅС‚СЂРѕР»СЏ ---\n");
+    printf("\n--- Настройка параметров контроля ---\n");
 
-    printf("Р¦РµР»РµРІРѕРµ Р·РЅР°С‡РµРЅРёРµ Q0 [%.2f]: ", cur.q0);
+    printf("Целевое значение Q0 [%.2f]: ", cur.q0);
     if (fgets(buf, sizeof(buf), stdin) && sscanf(buf, "%lf", &v) == 1) {
         cur.q0 = v;
     }
 
-    printf("РњР°РєСЃРёРјР°Р»СЊРЅРѕРµ РґРѕРїСѓСЃС‚РёРјРѕРµ РѕС‚РєР»РѕРЅРµРЅРёРµ Smax [%.2f]: ", cur.smax);
+    printf("Максимальное допустимое отклонение Smax [%.2f]: ", cur.smax);
     if (fgets(buf, sizeof(buf), stdin) && sscanf(buf, "%lf", &v) == 1) {
         if (v > 0.0) {
             cur.smax = v;
         }
         else {
-            fprintf(stderr, "РћС€РёР±РєР°: Smax РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ > 0, РѕСЃС‚Р°РІР»РµРЅРѕ %.2f\n", cur.smax);
+            fprintf(stderr, "Ошибка: Smax должен быть > 0, оставлено %.2f\n", cur.smax);
         }
     }
 
-    printf("РџР°СЂР°РјРµС‚СЂС‹ СѓСЃС‚Р°РЅРѕРІР»РµРЅС‹: Q0 = %.2f, Smax = %.2f\n", cur.q0, cur.smax);
+    printf("Параметры установлены: Q0 = %.2f, Smax = %.2f\n", cur.q0, cur.smax);
     return cur;
 }
 
 /**
- * Р”РёР°Р»РѕРі РґРѕРїРѕР»РЅРёС‚РµР»СЊРЅС‹С… РЅР°СЃС‚СЂРѕРµРє.
+ * Диалог дополнительных настроек.
  */
 Settings input_extra_settings(Settings cur) {
     char buf[NAME_LEN];
     int v;
 
-    printf("\n--- Р”РѕРїРѕР»РЅРёС‚РµР»СЊРЅС‹Рµ РЅР°СЃС‚СЂРѕР№РєРё ---\n");
+    printf("\n--- Дополнительные настройки ---\n");
 
-    printf("РРјСЏ Р»РѕРі-С„Р°Р№Р»Р° [%s]: ", cur.log_name);
+    printf("Имя лог-файла [%s]: ", cur.log_name);
     if (fgets(buf, sizeof(buf), stdin)) {
         buf[strcspn(buf, "\r\n")] = '\0';
         if (buf[0] != '\0') {
@@ -280,17 +226,17 @@ Settings input_extra_settings(Settings cur) {
         }
     }
 
-    printf("Р¤РѕСЂРјР°С‚ РІС‹РІРѕРґР° (1 - РїРѕСЃС‚СЂРѕС‡РЅС‹Р№, 2 - РєСЂР°С‚РєРёР№) [%d]: ", cur.brief ? 2 : 1);
+    printf("Формат вывода (1 - построчный, 2 - краткий) [%d]: ", cur.brief ? 2 : 1);
     if (fgets(buf, sizeof(buf), stdin) && sscanf(buf, "%d", &v) == 1) {
         if (v == 1) cur.brief = 0;
         else if (v == 2) cur.brief = 1;
-        else fprintf(stderr, "РћС€РёР±РєР°: РЅСѓР¶РЅРѕ 1 РёР»Рё 2, С„РѕСЂРјР°С‚ РЅРµ РёР·РјРµРЅС‘РЅ\n");
+        else fprintf(stderr, "Ошибка: нужно 1 или 2, формат не изменён\n");
     }
 
-    printf("Р›РёРјРёС‚ РёР·РјРµСЂРµРЅРёР№ [%d]: ", cur.limit);
+    printf("Лимит измерений [%d]: ", cur.limit);
     if (fgets(buf, sizeof(buf), stdin) && sscanf(buf, "%d", &v) == 1) {
         if (v > 0) cur.limit = v;
-        else fprintf(stderr, "РћС€РёР±РєР°: Р»РёРјРёС‚ РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ > 0, РѕСЃС‚Р°РІР»РµРЅРѕ %d\n", cur.limit);
+        else fprintf(stderr, "Ошибка: лимит должен быть > 0, оставлено %d\n", cur.limit);
     }
 
     return cur;
